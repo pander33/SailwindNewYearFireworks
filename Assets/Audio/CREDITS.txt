@@ -1,0 +1,48 @@
+New Year Fireworks Audio Assets — All CC0 1.0 Universal (Public Domain)
+=======================================================================
+
+All embedded WAV files in Assets/Audio/ are derived from verified CC0 1.0 Universal
+(Public Domain) recordings normalized to mono 44100 Hz 16-bit PCM WAV:
+
+- fuse_sizzle.wav
+  Source: Freesound #870291 ("sparkler_loop1"), https://freesound.org/s/870291/
+  License: CC0 1.0 Universal (trimmed & crossfaded for seamless looping)
+
+- mortar_thump_a.wav
+  Source: OpenGameArt "25 CC0 bang / firework SFX" (cannon_01.ogg by rubberduck),
+          https://opengameart.org/content/25-cc0-bang-firework-sfx
+  License: CC0 1.0 Universal
+
+- mortar_thump_b.wav
+  Source: Freesound #140727 ("tinymortar.wav", launch slice 0.00-0.72s),
+          https://freesound.org/s/140727/
+  License: CC0 1.0 Universal
+
+- rocket_whistle_a.wav
+  Source: Freesound #186933 ("rocket-whistle.wav"), https://freesound.org/s/186933/
+  License: CC0 1.0 Universal
+
+- rocket_whistle_b.wav
+  Source: Freesound #456316 ("fireworks whistle.WAV", whistle slice 3.65-5.25s),
+          https://freesound.org/s/456316/
+  License: CC0 1.0 Universal
+
+- burst_boom_a.wav
+  Source: Freesound #736643 ("Fireworks3", sky burst slice 2.755-5.855s),
+          https://freesound.org/s/736643/
+  License: CC0 1.0 Universal
+
+- burst_boom_b.wav
+  Source: OpenGameArt "25 CC0 bang / firework SFX" (fw_03.ogg by rubberduck),
+          https://opengameart.org/content/25-cc0-bang-firework-sfx
+  License: CC0 1.0 Universal
+
+- crackle_a.wav
+  Source: Freesound #588198 ("Fireworks - Pop Pop Crackle"),
+          https://freesound.org/s/588198/
+  License: CC0 1.0 Universal
+
+- crackle_b.wav
+  Source: Freesound #750682 ("Firework Crackle", 0.05-1.65s),
+          https://freesound.org/s/750682/
+  License: CC0 1.0 Universal

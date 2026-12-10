@@ -1,0 +1,88 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Sailwind New Year Fireworks — standalone BepInEx mod with SailwindCoop.ModApi v2 multiplayer sync.
+    Targets net46 (Unity 2019.1.10f1 Mono x64) with zero compile-time dependency on SailwindCoop.dll.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net46</TargetFramework>
+    <AssemblyName>SailwindNewYearFireworks</AssemblyName>
+    <RootNamespace>SailwindNewYearFireworks</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Configuration Condition="'$(Configuration)'==''">Release</Configuration>
+
+    <GameDir Condition="'$(GameDir)'=='' And '$(SAILWIND_DIR)'!=''">$(SAILWIND_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)'==''">D:\SteamLibrary\steamapps\common\Sailwind</GameDir>
+    <ManagedDir>$(GameDir)\Sailwind_Data\Managed</ManagedDir>
+    <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <DeployToGame Condition="'$(DeployToGame)'==''">false</DeployToGame>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Tools\**\*.cs" />
+    <Compile Remove="bin\**\*.cs" />
+    <Compile Remove="obj\**\*.cs" />
+    <EmbeddedResource Include="Assets\Audio\*.wav" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Unity.Analyzers" Version="1.22.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- BepInEx (provided by the loader). -->
+    <Reference Include="BepInEx">
+      <HintPath>$(BepInExCore)\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+    <!-- BCL facade provided by Unity Mono at runtime. -->
+    <Reference Include="netstandard">
+      <HintPath>$(ManagedDir)\netstandard.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+    <!-- Game & Unity assemblies (zero SailwindCoop.dll reference). -->
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(ManagedDir)\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(ManagedDir)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule">
+      <HintPath>$(ManagedDir)\UnityEngine.ParticleSystemModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AudioModule">
+      <HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Opt-in local game deployment: dotnet build -c Release -p:DeployToGame=true -->
+  <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToGame)'=='true'">
+    <MakeDir Directories="$(GameDir)\BepInEx\plugins\SailwindNewYearFireworks" />
+    <Copy SourceFiles="$(OutputPath)SailwindNewYearFireworks.dll" DestinationFolder="$(GameDir)\BepInEx\plugins\SailwindNewYearFireworks" />
+  </Target>
+
+</Project>

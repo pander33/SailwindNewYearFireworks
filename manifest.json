@@ -1,0 +1,9 @@
+{
+    "name": "NewYearFireworks",
+    "version_number": "1.0.0",
+    "website_url": "https://github.com/pander33/SailwindNewYearFireworks",
+    "description": "Spectacular New Year fireworks for Sailwind: 6 pyrotechnic shell styles, boat-tracked 3D mortar battery shows, luminous ribbon trails, speed-of-sound booms, and SailwindCoop multiplayer sync.",
+    "dependencies": [
+        "BepInEx-BepInExPack-5.4.2100"
+    ]
+}

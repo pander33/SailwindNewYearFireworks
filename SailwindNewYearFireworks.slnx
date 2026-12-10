@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+  </Configurations>
+  <Project Path="SailwindNewYearFireworks.csproj" />
+  <Project Path="Tools/FireworkSmoke/FireworkSmoke.csproj" />
+</Solution>
