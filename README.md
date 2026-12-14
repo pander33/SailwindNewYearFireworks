@@ -11,10 +11,8 @@ Light up a harbor from the shore or put on a fireworks show from the deck of you
 
 ## 📦 Install on Windows
 
-**The source code is available now.** For a ready-to-install ZIP, check [GitHub Releases](https://github.com/pander33/SailwindNewYearFireworks/releases). There is no ZIP published there yet. You can [build the mod from source](#build-from-source) in the meantime.
-
 1. Install [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5) if you do not already use it. Start Sailwind once, then quit.
-2. With the `NewYearFireworks-<version>.zip` install archive, extract it into the folder that contains `Sailwind.exe`. In Steam, open **Sailwind → Manage → Browse local files** to find that folder.
+2. Download `NewYearFireworks-<version>.zip` from the Assets section of the [latest GitHub release](https://github.com/pander33/SailwindNewYearFireworks/releases/latest). Extract it into the folder that contains `Sailwind.exe`. In Steam, open **Sailwind → Manage → Browse local files** to find that folder.
 3. Check that the DLL is at `BepInEx/plugins/SailwindNewYearFireworks/SailwindNewYearFireworks.dll`. Start the game, load a save and press **U**.
 
 ## 🎮 Controls

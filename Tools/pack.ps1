@@ -46,6 +46,12 @@ function Write-PosixZip([string]$sourceDir, [string]$zipPath) {
     }
 }
 
+function Copy-AudioCredits([string]$destination) {
+    $audioDir = Join-Path $destination 'Assets\Audio'
+    New-Item -ItemType Directory -Force $audioDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repo 'Assets\Audio\CREDITS.txt') -Destination $audioDir
+}
+
 $repo = Split-Path -Parent $PSScriptRoot
 $dist = if ($OutputDirectory) { [System.IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $repo 'dist' }
 
@@ -100,6 +106,7 @@ Copy-Item -LiteralPath $manifestPath -Destination $tsStage
 Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination $tsStage
 Copy-Item -LiteralPath (Join-Path $repo 'CHANGELOG.md') -Destination $tsStage
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $tsStage
+Copy-AudioCredits $tsStage
 
 $tsZip = Join-Path $dist "NewYearFireworks-$version-thunderstore.zip"
 Write-PosixZip $tsStage $tsZip
@@ -112,6 +119,9 @@ New-Item -ItemType Directory -Force $ghPlugins | Out-Null
 Copy-Item -LiteralPath $dllPath -Destination $ghPlugins
 Copy-Item -LiteralPath (Join-Path $repo 'README.md') -Destination $ghStage
 Copy-Item -LiteralPath (Join-Path $repo 'CHANGELOG.md') -Destination $ghStage
+Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $ghStage
+Copy-Item -LiteralPath $iconPath -Destination $ghStage
+Copy-AudioCredits $ghStage
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $ghStage
 
 $ghZip = Join-Path $dist "NewYearFireworks-$version.zip"
