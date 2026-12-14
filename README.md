@@ -1,71 +1,57 @@
-# New Year Fireworks for Sailwind
+<img src="icon.png" alt="Sailwind New Year Fireworks mod icon" width="96" align="right">
 
-Spectacular procedural New Year fireworks for **Sailwind** — built as a clean single-DLL BepInEx 5 plugin that runs in **single-player** and syncs seamlessly across **SailwindCoop** multiplayer sessions (LAN/Steam P2P, Embedded Bubble Host, and Dedicated `.NET 10` multi-bubble servers) via `SailwindCoop.ModApi` v2.
+# 🎆 New Year Fireworks for Sailwind
 
----
+[![Sailwind](https://img.shields.io/badge/game-Sailwind-1b2838?logo=steam&logoColor=white)](https://store.steampowered.com/app/1764530/)
+[![BepInEx 5](https://img.shields.io/badge/BepInEx-5.x-orange)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5)
+[![Solo and co-op](https://img.shields.io/badge/play-solo%20%2F%20co--op-blue)](https://github.com/pander33/SailwindCoop)
+[![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## Features
+Light up a harbor from the shore or put on a fireworks show from the deck of your ship. Launch a single rocket, pick from six firework styles, or set down a mortar crate that fires a full show with a finale. Play solo or share the show with other crews in SailwindCoop.
 
-- **Six Pyrotechnic Shell Patterns + Festive Mix:**
-  - **Golden Chrysanthemum** — dense 152-star Fibonacci champagne-gold sphere with long tapering ribbon trails.
-  - **Emerald & Ruby Peony** — dual-shell holiday burst with inner emerald ring and outer crimson sphere.
-  - **Silver Willow** — weeping Kamuro tendrils that droop gracefully and drift with `Wind.currentWind`.
-  - **Frost Star & Ring** — tilted 3D 5-pointed star encircled by an icy sapphire Saturn ring.
-  - **Rainbow Crackle** — vivid multicolor burst followed `+0.55 s` later by sparkling crackle strobes.
-  - **Grand Finale** — double-break midnight shell exploding into 8 colorful crossette sub-bursts.
-- **Deck-Mounted 3D Mortar Battery Shows (`J` / `Ctrl + U`):**
-  - Places a lacquered red-and-gold 3×3 mortar crate ahead of you (riding securely on moving, pitching boat decks in both solo and multiplayer).
-  - Burns a sparkling 1.8 s fuse, then fires a choreographed fan salvo ending in a rapid Grand Finale crescendo — replicated to every crewmate across the ocean in a single packet.
-- **Luminous Shuriken Visuals & Dynamic Lighting:**
-  - Additive ribbon trails (`ParticleSystem.trails`), aerodynamic drag (`LimitVelocityOverLifetime`), dynamic point lights illuminating sails and waves, and distance-adaptive horizon glare visible 2–8 km across bubbles.
-  - Floating-origin safe (`Refs.shiftingWorld` anchored roots with local simulation spaces).
-- **Hybrid Real CC0 3D Audio (`44100 Hz` embedded WAVs + procedural fallback):**
-  - Embedded CC0 real firework recordings (seamless looping fuse sizzle plus A/B variations for mortar thump, ascending whistle, aerial burst boom, and star crackle — see [Assets/Audio/CREDITS.txt](Assets/Audio/CREDITS.txt)) with automatic procedural fallback, routed to Sailwind's SFX mixer with realistic speed-of-sound propagation delay (`343 m/s`).
+## 📦 Install on Windows
 
----
+**The source code is available now.** For a ready-to-install ZIP, check [GitHub Releases](https://github.com/pander33/SailwindNewYearFireworks/releases). There is no ZIP published there yet. You can [build the mod from source](#build-from-source) in the meantime.
 
-## Controls & Configuration
+1. Install [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5) if you do not already use it. Start Sailwind once, then quit.
+2. With the `NewYearFireworks-<version>.zip` install archive, extract it into the folder that contains `Sailwind.exe`. In Steam, open **Sailwind → Manage → Browse local files** to find that folder.
+3. Check that the DLL is at `BepInEx/plugins/SailwindNewYearFireworks/SailwindNewYearFireworks.dll`. Start the game, load a save and press **U**.
 
-| Action | Default Key | Config Key (`BepInEx/config/com.pander33.sailwind.newyearfireworks.cfg`) |
-|---|---|---|
-| Launch single rocket | `U` | `Controls / FireRocketKey` |
-| Cycle shell style | `Y` *(or `Shift + U`)* | `Controls / CycleStyleKey` |
-| Place 3D Mortar Battery Show | `J` *(or `Ctrl + U`)* | `Controls / FireShowKey` |
+## 🎮 Controls
 
-When **SailwindCoop** (Bridge API v3+) is installed, all three keybinds automatically appear in the native 3D **Co-op -> Settings -> Controls -> Mods >** page and the **F8 -> Settings -> Controls** list with conflict detection.
+| Key | What it does |
+| --- | --- |
+| **U** | Launch one rocket in the selected style. |
+| **Y** or **Shift + U** | Cycle through the styles. **Festive Mix** varies the style from rocket to rocket. |
+| **J** or **Ctrl + U** | Set down a mortar crate in front of you and start the show. The fuse lights automatically. |
 
-Additional settings:
-- `General / DefaultStyle` — starting style (`ChrysanthemumGold`, `PeonyFestive`, `WillowSilver`, `FrostStar`, `CrackleRainbow`, `GrandFinale`, `FestiveMix`).
-- `General / RocketCooldownSeconds` — single rocket cooldown (`0.8 s` default).
-- `General / ShowCooldownSeconds` — mortar battery placement cooldown (`4.0 s` default).
-- `General / ShowRocketCount` — shells per mortar show (`12` default, `3..24`).
-- `General / ShowIntervalSeconds` — base seconds between launches (`0.85 s` default).
-- `Visuals / LightIntensityMultiplier` — burst lighting scale (`1.15` default).
-- `Visuals / ParticleScale` — star & trail width scale (`1.05` default).
-- `Audio / FireworkVolume` — firework audio volume (`0.90` default).
-- `Audio / SpeedOfSoundDelay` — realistic `dist / 343 m/s` acoustic delay (`true` default).
-- `Audio / AudioPack` — `RealHybrid` (default, embedded CC0 real recordings with A/B variations) or `Procedural` (synthesized).
+Try the **Golden Chrysanthemum** for long gold trails, the **Silver Willow** for falling sparks or the **Rainbow Crackle** for a burst followed by crackling sparks. **Festive Mix** is selected by default.
 
----
+## 👥 Play with friends
 
-## Building & Testing
+Fireworks work in single-player with BepInEx alone. For a shared show, join the same [SailwindCoop](https://github.com/pander33/SailwindCoop) session and have everyone who wants to see and hear the fireworks install this mod. Friends without it can still join the session.
+
+The mod supports player-hosted games and SailwindCoop dedicated servers. Each player installs it in their own game folder. A dedicated server can relay the effects between crews without an extra server plugin.
+
+## ⚙️ Settings and troubleshooting
+
+- **A key does nothing.** Close the menu and try again with a save loaded. If another mod also uses **J**, use **Ctrl + U** for the show or change `FireShowKey`.
+- **Change keys, sound or show length.** After the first launch, edit `BepInEx/config/com.pander33.sailwind.newyearfireworks.cfg` with the game closed. Use `Controls` for keys, `ShowRocketCount` for the number of rockets and `FireworkVolume` for sound. Recent SailwindCoop builds also expose the keys under **Co-op → Settings → Controls → Mods**.
+- **A friend cannot see your fireworks.** Check that both players have the same version of the mod and compatible SailwindCoop builds. Fireworks have a limited viewing range.
+
+Report problems with your Sailwind version, mod version and `BepInEx/LogOutput.log`. [GitHub Issues](https://github.com/pander33/SailwindNewYearFireworks/issues)
+
+## Build from source
+
+With the .NET SDK, Sailwind and BepInEx 5 installed, open PowerShell in this repository. Set the Steam path to your actual Sailwind folder, then run:
 
 ```powershell
-# Generate 256x256 icon.png
-pwsh -NoProfile -File Tools\generate-icon.ps1
-
-# Build & deploy to local Sailwind BepInEx\plugins\SailwindNewYearFireworks\
+$env:SAILWIND_DIR = 'C:\Program Files (x86)\Steam\steamapps\common\Sailwind'
 dotnet build SailwindNewYearFireworks.csproj -c Release -p:DeployToGame=true
-
-# Run headless unit & SailwindCoop ModApi binding smoke tests
-dotnet run --project Tools\FireworkSmoke\FireworkSmoke.csproj -c Release
-
-# Build release & Thunderstore archives into dist\
-pwsh -NoProfile -File Tools\pack.ps1
 ```
 
----
+To make a ZIP for manual installation, run `pwsh -NoProfile -File Tools\pack.ps1`. The archive is written to `dist/`.
 
-## License
+## License and credits
 
-[MIT](LICENSE)
+[MIT license](LICENSE) · [Firework sound credits](Assets/Audio/CREDITS.txt)
