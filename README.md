@@ -1,18 +1,18 @@
-<img src="icon.png" alt="Sailwind New Year Fireworks mod icon" width="96" align="right">
+<img src="https://raw.githubusercontent.com/pander33/SailwindNewYearFireworks/main/icon.png" alt="Sailwind New Year Fireworks mod icon" width="96" align="right">
 
 # 🎆 New Year Fireworks for Sailwind
 
 [![Sailwind](https://img.shields.io/badge/game-Sailwind-1b2838?logo=steam&logoColor=white)](https://store.steampowered.com/app/1764530/)
 [![BepInEx 5](https://img.shields.io/badge/BepInEx-5.x-orange)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5)
 [![Solo and co-op](https://img.shields.io/badge/play-solo%20%2F%20co--op-blue)](https://github.com/pander33/SailwindCoop)
-[![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![MIT license](https://img.shields.io/badge/license-MIT-green)](https://github.com/pander33/SailwindNewYearFireworks/blob/main/LICENSE)
 
 Light up a harbor from the shore or put on a fireworks show from the deck of your ship. Launch a single rocket, pick from six firework styles, or set down a mortar crate that fires a full show with a finale. Play solo or share the show with other crews in SailwindCoop.
 
 ## 📦 Install on Windows
 
 1. Install [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5) if you do not already use it. Start Sailwind once, then quit.
-2. Download `NewYearFireworks-<version>.zip` from the Assets section of the [latest GitHub release](https://github.com/pander33/SailwindNewYearFireworks/releases/latest). Extract it into the folder that contains `Sailwind.exe`. In Steam, open **Sailwind → Manage → Browse local files** to find that folder.
+2. Install through a Thunderstore mod manager from the [Thunderstore page](https://thunderstore.io/c/sailwind/p/pander33/NewYearFireworks/), **or** download `NewYearFireworks-<version>.zip` from the Assets section of the [latest GitHub release](https://github.com/pander33/SailwindNewYearFireworks/releases/latest) and extract it into the folder that contains `Sailwind.exe`. In Steam, open **Sailwind → Manage → Browse local files** to find that folder.
 3. Check that the DLL is at `BepInEx/plugins/SailwindNewYearFireworks/SailwindNewYearFireworks.dll`. Start the game, load a save and press **U**.
 
 ## 🎮 Controls
@@ -52,4 +52,4 @@ To make a ZIP for manual installation, run `pwsh -NoProfile -File Tools\pack.ps1
 
 ## License and credits
 
-[MIT license](LICENSE) · [Firework sound credits](Assets/Audio/CREDITS.txt)
+[MIT license](https://github.com/pander33/SailwindNewYearFireworks/blob/main/LICENSE) · [Firework sound credits](https://github.com/pander33/SailwindNewYearFireworks/blob/main/Assets/Audio/CREDITS.txt)
