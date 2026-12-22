@@ -691,9 +691,9 @@ namespace FireworkSmoke
             Assert(receivedShow != null && FireworkProtocol.TryDecodeShow(receivedShow, out FireworkShowData decShow) && decShow.ShowUid == 612u,
                 "Expected bound show packet loopback");
 
-            // Bridge v3 keybind registration against live SailwindCoop.dll
-            Assert(CoopModBridge.BridgeApiVersion >= 3 && CoopModBridge.HasBridgeV3,
-                "Expected SailwindCoop BridgeApiVersion >= 3 and HasBridgeV3 == true");
+            // Bridge keybind registration against live SailwindCoop.dll (ABI 1+)
+            Assert(CoopModBridge.BridgeApiVersion >= 1 && CoopModBridge.HasBridgeV3,
+                "Expected SailwindCoop BridgeApiVersion >= 1 and HasBridgeV3 == true, got ver=" + CoopModBridge.BridgeApiVersion + ", hasV3=" + CoopModBridge.HasBridgeV3);
             UnityEngine.KeyCode kLaunch = UnityEngine.KeyCode.U;
             UnityEngine.KeyCode kShow = UnityEngine.KeyCode.J;
             UnityEngine.KeyCode kCycle = UnityEngine.KeyCode.Y;

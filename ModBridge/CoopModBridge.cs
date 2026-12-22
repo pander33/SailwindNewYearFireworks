@@ -730,41 +730,35 @@ namespace SailwindCoop.ModBridge
                     _sendMediaStream = Bind<SendMediaStreamDel>(entryType, "SendMediaStream");
                     _registerStreamHandler = Bind<RegisterStreamHandlerDel>(entryType, "RegisterStreamHandler");
                     _runGuarded = Bind<Action<string, Action>>(entryType, "RunGuarded");
-                    if (ver >= 2)
-                    {
-                        _isPeerCompatible = TryBindOptional<IsPeerCompatibleDel>(entryType, "IsPeerCompatible");
-                        _getLocalNetId = TryBindOptional<GetLocalNetIdDel>(entryType, "GetLocalNetId");
-                        _isWorldAuthority = TryBindOptional<IsWorldAuthorityDel>(entryType, "IsWorldAuthority");
-                        _tryGetPlayerRealPos = TryBindOptional<TryGetPlayerRealPosDel>(entryType, "TryGetPlayerRealPos");
-                        _tryGetPlayerName = TryBindOptional<TryGetPlayerNameDel>(entryType, "TryGetPlayerName");
-                        _getSessionPeerNetIds = TryBindOptional<GetSessionPeerNetIdsDel>(entryType, "GetSessionPeerNetIds");
-                        _setInputCapture = TryBindOptional<SetInputCaptureDel>(entryType, "SetInputCapture");
-                        _getExternalUiBlocks = TryBindOptional<GetExternalUiBlocksDel>(entryType, "GetExternalUiBlocks");
-                        _showToast = TryBindOptional<ShowToastDel>(entryType, "ShowToast");
-                        _pickRenderCamera = TryBindOptional<PickRenderCameraDel>(entryType, "PickRenderCamera");
-                        _getLocalBoat = TryBindOptional<GetLocalBoatDel>(entryType, "GetLocalBoat");
-                        _hasBridgeV2 = _isPeerCompatible != null &&
-                                       _getLocalNetId != null &&
-                                       _isWorldAuthority != null &&
-                                       _tryGetPlayerRealPos != null &&
-                                       _tryGetPlayerName != null &&
-                                       _getSessionPeerNetIds != null &&
-                                       _setInputCapture != null &&
-                                       _getExternalUiBlocks != null &&
-                                       _showToast != null &&
-                                       _pickRenderCamera != null &&
-                                       _getLocalBoat != null;
-                    }
-                    if (ver >= 3)
-                    {
-                        _registerKeybind = TryBindOptional<RegisterKeybindDel>(entryType, "RegisterKeybind");
-                        _unregisterKeybind = TryBindOptional<UnregisterKeybindDel>(entryType, "UnregisterKeybind");
-                        _notifyKeybindChanged = TryBindOptional<NotifyKeybindChangedDel>(entryType, "NotifyKeybindChanged");
-                        _hasBridgeV3 = _hasBridgeV2 &&
-                                       _registerKeybind != null &&
-                                       _unregisterKeybind != null &&
-                                       _notifyKeybindChanged != null;
-                    }
+                    _isPeerCompatible = TryBindOptional<IsPeerCompatibleDel>(entryType, "IsPeerCompatible");
+                    _getLocalNetId = TryBindOptional<GetLocalNetIdDel>(entryType, "GetLocalNetId");
+                    _isWorldAuthority = TryBindOptional<IsWorldAuthorityDel>(entryType, "IsWorldAuthority");
+                    _tryGetPlayerRealPos = TryBindOptional<TryGetPlayerRealPosDel>(entryType, "TryGetPlayerRealPos");
+                    _tryGetPlayerName = TryBindOptional<TryGetPlayerNameDel>(entryType, "TryGetPlayerName");
+                    _getSessionPeerNetIds = TryBindOptional<GetSessionPeerNetIdsDel>(entryType, "GetSessionPeerNetIds");
+                    _setInputCapture = TryBindOptional<SetInputCaptureDel>(entryType, "SetInputCapture");
+                    _getExternalUiBlocks = TryBindOptional<GetExternalUiBlocksDel>(entryType, "GetExternalUiBlocks");
+                    _showToast = TryBindOptional<ShowToastDel>(entryType, "ShowToast");
+                    _pickRenderCamera = TryBindOptional<PickRenderCameraDel>(entryType, "PickRenderCamera");
+                    _getLocalBoat = TryBindOptional<GetLocalBoatDel>(entryType, "GetLocalBoat");
+                    _hasBridgeV2 = _isPeerCompatible != null &&
+                                   _getLocalNetId != null &&
+                                   _isWorldAuthority != null &&
+                                   _tryGetPlayerRealPos != null &&
+                                   _tryGetPlayerName != null &&
+                                   _getSessionPeerNetIds != null &&
+                                   _setInputCapture != null &&
+                                   _getExternalUiBlocks != null &&
+                                   _showToast != null &&
+                                   _pickRenderCamera != null &&
+                                   _getLocalBoat != null;
+                    _registerKeybind = TryBindOptional<RegisterKeybindDel>(entryType, "RegisterKeybind");
+                    _unregisterKeybind = TryBindOptional<UnregisterKeybindDel>(entryType, "UnregisterKeybind");
+                    _notifyKeybindChanged = TryBindOptional<NotifyKeybindChangedDel>(entryType, "NotifyKeybindChanged");
+                    _hasBridgeV3 = _hasBridgeV2 &&
+                                   _registerKeybind != null &&
+                                   _unregisterKeybind != null &&
+                                   _notifyKeybindChanged != null;
                     _bound = true;
                 }
                 catch
