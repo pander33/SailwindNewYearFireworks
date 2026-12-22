@@ -19,7 +19,7 @@ namespace SailwindNewYearFireworks
     {
         public const string ModGuid = "com.pander33.sailwind.newyearfireworks";
         public const string ModName = "New Year Fireworks";
-        public const string ModVersion = "1.0.0";
+        public const string ModVersion = "1.0.1";
 
         private const string KeybindIdFireRocket = "fire_rocket";
         private const string KeybindIdFireShow = "fire_show";
