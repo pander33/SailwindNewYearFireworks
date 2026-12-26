@@ -165,8 +165,8 @@ namespace SailwindNewYearFireworks
                 _sessionState.BeginSession(localPlayerId, hasServerStyle, serverStyle);
 
                 if (localPlayerId != Guid.Empty &&
-                    _coop.TryGetState(CoopModBridge.ScopePlayer, FireworkProtocol.KeyLastActiveEvent, out byte[] active, out _, playerId: localPlayerId))
-                    ReceiveBaseline(localPlayerId, active);
+                    _coop.TryGetState(CoopModBridge.ScopePlayer, FireworkProtocol.KeyLastActiveEvent, out byte[] active, out uint rev, playerId: localPlayerId))
+                    ReceiveBaseline(localPlayerId, rev, active);
             });
         }
 
@@ -174,6 +174,7 @@ namespace SailwindNewYearFireworks
         {
             if (_destroyed) return;
             _ownBaseline = default;
+            _lastRetiredRevision = 0;
             _sessionState.EndSession();
             _rocketDedup.Clear();
             _showDedup.Clear();
@@ -189,19 +190,39 @@ namespace SailwindNewYearFireworks
             ? new EffectRunStamp(run, ms) : default;
 
         private EffectRunStamp _ownBaseline;
+        private uint _ownBaselineRevision;
+        private uint _lastRetiredRevision;
+
+        private void RetireOwn(Guid owner, uint revision)
+        {
+            if (owner == Guid.Empty || owner != _sessionState.LocalPlayerId || revision == 0 ||
+                revision <= _lastRetiredRevision) return;
+            _lastRetiredRevision = revision;
+            // Do not unconditionally delete the slot: a newer launch may have arrived in the meantime.
+            _coop.SubmitSingleCas(CoopModBridge.ScopePlayer, FireworkProtocol.KeyLastActiveEvent, null,
+                revision, playerId: owner);
+        }
         private float _ownBaselineDuration;
         private bool _ownBaselineIsShow;
 
-        private void ReceiveBaseline(Guid playerId, byte[] value)
+        private void ReceiveBaseline(Guid playerId, uint revision, byte[] value)
         {
-            if (!EffectRunStamp.TryUnwrap(value, out var stamp, out byte[] payload) ||
-                !FireworkProtocol.TryDecodeActiveEvent(payload, out var kind, out var launch, out var show)) return;
+            if (!FireworkProtocol.TryDecodeBaseline(value, out var stamp, out var kind, out var launch, out var show))
+            {
+                // Older raw events and damaged values of our format are expendable. Unknown future
+                // formats may still be meaningful to another version; never erase them.
+                if (value != null && value.Length != 0 && (value[0] == EffectRunStamp.Format ||
+                    FireworkProtocol.TryDecodeActiveEvent(value, out _, out _, out _)))
+                    RetireOwn(playerId, revision);
+                return;
+            }
             bool isShow = kind == FireworkActiveEventKind.Show;
             if (isShow) _pendingQueue.EnqueueShow(show, true, Time.unscaledTime, _showDedup, stamp);
             else _pendingQueue.EnqueueRocket(launch, true, Time.unscaledTime, _rocketDedup, stamp);
             if (playerId != Guid.Empty && playerId == _sessionState.LocalPlayerId)
             {
                 _ownBaseline = stamp;
+                _ownBaselineRevision = revision;
                 _ownBaselineIsShow = isShow;
                 _ownBaselineDuration = isShow ? FireworkShowChoreographer.ComputeTotalShowDuration(show)
                     : FireworkPalette.TotalDurationSeconds(launch.Style);
@@ -216,6 +237,11 @@ namespace SailwindNewYearFireworks
             if (!now.IsValid) return; // sample can follow admission/baseline delivery
             double age = _ownBaseline.TryAge(now, out double elapsed) ? elapsed : -1;
             _ownBaseline = default;
+            if (age < 0 || age >= _ownBaselineDuration)
+            {
+                RetireOwn(_sessionState.LocalPlayerId, _ownBaselineRevision);
+                return;
+            }
             _sessionState.OnLocalBaselineActiveEvent(age, _ownBaselineDuration, _ownBaselineIsShow, Time.unscaledTime);
         }
 
@@ -248,7 +274,7 @@ namespace SailwindNewYearFireworks
                 }
 
                 if (keyId == FireworkProtocol.KeyLastActiveEvent && isBaseline)
-                    ReceiveBaseline(playerId, value);
+                    ReceiveBaseline(playerId, revision, value);
             });
         }
 
@@ -328,6 +354,7 @@ namespace SailwindNewYearFireworks
             if (_wasInSession && !inSession)
             {
                 _ownBaseline = default;
+                _lastRetiredRevision = 0;
                 _sessionState.EndSession();
                 _rocketDedup.Clear();
                 _showDedup.Clear();

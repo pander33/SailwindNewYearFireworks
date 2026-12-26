@@ -6,7 +6,7 @@ namespace SailwindNewYearFireworks.Core
     // Private persisted-state format only. Never prefix a live packet or compare wall clocks.
     public readonly struct EffectRunStamp
     {
-        private const byte Format = 0xC1;
+        public const byte Format = 0xC1;
         private const int HeaderSize = 1 + 16 + 8;
         public readonly Guid Run;
         public readonly long TickMs;

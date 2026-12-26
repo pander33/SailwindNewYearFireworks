@@ -73,6 +73,16 @@ namespace SailwindNewYearFireworks.Core
         public const ushort KeyLastActiveEvent = 2;
 
         public const int PreferredStyleBytes = 2;
+        public static bool TryDecodeBaseline(byte[] value, out EffectRunStamp stamp, out FireworkActiveEventKind kind, out FireworkLaunchData launch, out FireworkShowData show)
+        {
+            kind = default; launch = default; show = default;
+            if (!EffectRunStamp.TryUnwrap(value, out stamp, out byte[] payload) ||
+                !TryDecodeActiveEvent(payload, out kind, out launch, out show)) return false;
+            if (kind == FireworkActiveEventKind.Show) show = SanitizeShow(show);
+            else launch = SanitizeLaunch(launch);
+            return true;
+        }
+
         public const int LaunchPayloadBytes = 49;
         public const int ShowPayloadBytes = 58;
         public const int ActiveRocketEventBytes = 1 + LaunchPayloadBytes;

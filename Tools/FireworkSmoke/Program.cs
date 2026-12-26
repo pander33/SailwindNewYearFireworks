@@ -64,6 +64,18 @@ namespace FireworkSmoke
             bridge.SendPacket(CoopModBridge.RouteToAllSessionPeers, FireworkProtocol.MsgFireworkShowStarted, new byte[] { 2 }, reliable: true);
 
             Guid pid = Guid.NewGuid();
+            // A stale cleanup CAS must leave a replacement launch in the same active-effect slot.
+            ushort effectKey = FireworkProtocol.KeyLastActiveEvent;
+            bridge.SetState(CoopModBridge.ScopePlayer, effectKey, new byte[] { 1 }, playerId: pid);
+            if (!bridge.TryGetState(CoopModBridge.ScopePlayer, effectKey, out _, out uint oldRevision, playerId: pid))
+                throw new Exception("fixture missing old active key");
+            bridge.SetState(CoopModBridge.ScopePlayer, effectKey, new byte[] { 2 }, playerId: pid);
+            byte cleanup = 255;
+            bridge.SubmitSingleCas(CoopModBridge.ScopePlayer, effectKey, null, oldRevision,
+                (req, op, status, revs, err) => cleanup = status, playerId: pid);
+            if (cleanup != CoopModBridge.ReceiptConflict ||
+                !bridge.TryGetState(CoopModBridge.ScopePlayer, effectKey, out byte[] stillActive, out _, playerId: pid) || stillActive[0] != 2)
+                throw new Exception("stale own-effect cleanup erased a newer launch");
             bool sawStateChanged = false;
             bridge.StateChanged += (sc, kId, b, v, item, p, scene, rev, del, fromServ, isBase, val) =>
             {
@@ -120,6 +132,7 @@ namespace FireworkSmoke
             RunTest("FireworkShowChoreographer deterministic sequence & timing", TestShowChoreographer);
             RunTest("FireworkDeduplicator capacity, Contains & eviction", TestDeduplicator);
             RunTest("FireworkBallistics ascent, spiral taper, NaN guards & quench", TestBallistics);
+            RunTest("Persisted baseline applies live launch normalization", TestBaselineNormalization);
             RunTest("FireworkPendingQueue run clock, restart, duplicate, rocket & show skew and grace", TestPendingQueue);
             RunTest("FireworkSessionState anti-clobber, pre-session deferred show & dynamic TTL", TestSessionState);
             RunTest("FireworkInboundRateLimiter burst, refill, sender isolation & pruning", TestInboundRateLimiter);
@@ -424,6 +437,30 @@ namespace FireworkSmoke
             };
             FireworkAscentSample quenched = FireworkBallistics.EvaluateAscent(seaLevelShot, 0.22f);
             Assert(quenched.Quenched, "Low underwater origin should quench");
+        }
+
+        private static void TestBaselineNormalization()
+        {
+            var run = Guid.NewGuid();
+            var data = new FireworkLaunchData
+            {
+                RocketUid = 94, Style = FireworkStyle.PeonyFestive,
+                OriginReal = new FireworkVec3(0, 5, 0), Direction = new FireworkVec3(0, 1, 0),
+            };
+            var raw = FireworkProtocol.EncodeActiveRocketEvent(data);
+            // Direction Y .345 passes wire validation (.34) but launch physics floors it to .35.
+            int dir = 30;
+            Buffer.BlockCopy(BitConverter.GetBytes((float)Math.Sqrt(1 - .345 * .345)), 0, raw, dir, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(.345f), 0, raw, dir + 4, 4);
+            byte[] baseline = new EffectRunStamp(run, 250).Wrap(raw);
+            var decoder = typeof(FireworkProtocol).GetMethod("TryDecodeBaseline");
+            Assert(decoder != null, "state envelope must expose the same sanitizing decode as the live path");
+            object[] args = { baseline, default(EffectRunStamp), default(FireworkActiveEventKind), default(FireworkLaunchData), default(FireworkShowData) };
+            Assert((bool)decoder.Invoke(null, args), "accept legal borderline input");
+            var decoded = (FireworkLaunchData)args[3];
+            Assert(Math.Abs(decoded.Direction.Y - FireworkProtocol.MinLaunchDirY) < .00001, "normalize before playback");
+            args[0] = new byte[] { 0xC1 };
+            Assert(!(bool)decoder.Invoke(null, args), "refuse truncated envelope");
         }
 
         private static void TestPendingQueue()
