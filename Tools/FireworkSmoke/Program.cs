@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using SailwindCoop.ModBridge;
+using SailwindNewYearFireworks;
 using SailwindNewYearFireworks.Core;
 using SailwindNewYearFireworks.Visuals;
 
@@ -49,7 +50,7 @@ namespace FireworkSmoke
             var bridge = new CoopModBridge(
                 modGuid: "com.pander33.sailwind.newyearfireworks",
                 displayName: "New Year Fireworks",
-                modVersion: "1.0.0",
+                modVersion: NewYearFireworksPlugin.ModVersion,
                 schemaVersion: FireworkProtocol.SchemaVersion,
                 requirementPolicy: CoopModBridge.PolicyClientOptional);
 
@@ -149,6 +150,7 @@ namespace FireworkSmoke
             _gameDir = ResolveGameDir();
             RegisterAssemblyResolver();
 
+            RunTest("Release assembly version matches BepInEx plugin metadata", TestReleaseVersion);
             RunTest("FireworkPalette cycling, styles & FestiveMix resolution", TestPalette);
             RunTest("FireworkProtocol launch round-trips, SanitizeLaunch & strict decoding", TestProtocolLaunchRoundTrips);
             RunTest("FireworkProtocol show round-trips, SanitizeShow & strict decoding", TestProtocolShowRoundTrips);
@@ -163,7 +165,7 @@ namespace FireworkSmoke
             RunTest("FireworkSessionState anti-clobber, pre-session deferred show & dynamic TTL", TestSessionState);
             RunTest("FireworkInboundRateLimiter burst, refill, sender isolation & pruning", TestInboundRateLimiter);
             RunTest("CoopModBridge Solo/Offline fallback (isolated child AppDomain)", TestSoloBridgeChildDomain);
-            RunTest("CoopModBridge binds to SailwindCoop.dll v2, ClientOptional & dual packet loopback", TestLiveCoopBridgeBinding);
+            RunTest("CoopModBridge binds the release as ClientOptional & loops back both live packets", TestLiveCoopBridgeBinding);
             RunTest("WavDecoder & all 9 embedded CC0 hybrid audio resources + variant picker", TestEmbeddedRealAudioAndWavDecoder);
 
             Console.WriteLine();
@@ -190,6 +192,13 @@ namespace FireworkSmoke
         {
             if (!cond)
                 throw new Exception(message);
+        }
+
+        private static void TestReleaseVersion()
+        {
+            var actual = typeof(FireworkProtocol).Assembly.GetName().Version;
+            var expected = new Version(NewYearFireworksPlugin.ModVersion + ".0");
+            Assert(expected.Equals(actual), "Assembly version " + actual + " does not match plugin version " + expected);
         }
 
         private static void TestPalette()
@@ -800,7 +809,7 @@ namespace FireworkSmoke
             var bridge = new CoopModBridge(
                 modGuid: "com.pander33.sailwind.newyearfireworks",
                 displayName: "New Year Fireworks",
-                modVersion: "1.0.0",
+                modVersion: NewYearFireworksPlugin.ModVersion,
                 schemaVersion: FireworkProtocol.SchemaVersion,
                 requirementPolicy: CoopModBridge.PolicyClientOptional);
 
@@ -827,6 +836,8 @@ namespace FireworkSmoke
             FieldInfo specField = handle.GetType().GetField("Spec", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             object spec = specField != null ? specField.GetValue(handle) : null;
             Assert(spec != null, "Expected ModRegistrationSpec on handle");
+            object version = spec.GetType().GetProperty("ModVersion")?.GetValue(spec, null);
+            Assert(string.Equals(version as string, NewYearFireworksPlugin.ModVersion, StringComparison.Ordinal), "Expected actual release version in registered mod");
             object req = spec.GetType().GetProperty("Requirement")?.GetValue(spec, null);
             Assert(string.Equals(req?.ToString(), "ClientOptional", StringComparison.Ordinal), "Expected ClientOptional policy");
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+- When you join during a rocket launch or mortar show, you see only the part still in progress. This uses the clock for the current server run, not the clock on either player's PC. The launch sound does not repeat.
+- Expired effects and effects from a previous server run no longer replay. An older effect ending cannot clear a newer launch. If the server clock is unavailable, the mod skips the late-join replay; solo shows and live launches are unchanged.
+
 ## 1.0.1
 - Fixed `CoopModBridge` binding on SailwindCoop Mod API ABI 1 (removed legacy `ver >= 2`/`3` version gates so F8 keybind registration, `GetExternalUiBlocks`, `GetLocalBoat`, and `PickRenderCamera` bind cleanly on ABI 1+).
 

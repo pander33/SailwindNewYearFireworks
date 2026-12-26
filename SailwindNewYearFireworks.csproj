@@ -7,6 +7,7 @@
   <PropertyGroup>
     <TargetFramework>net46</TargetFramework>
     <AssemblyName>SailwindNewYearFireworks</AssemblyName>
+    <Version>1.0.2</Version>
     <RootNamespace>SailwindNewYearFireworks</RootNamespace>
     <LangVersion>9.0</LangVersion>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>

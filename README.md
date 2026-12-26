@@ -27,7 +27,9 @@ Try the **Golden Chrysanthemum** for long gold trails, the **Silver Willow** for
 
 ## 👥 Play with friends
 
-Fireworks work in single-player with BepInEx alone. For a shared show, join the same [SailwindCoop](https://github.com/pander33/SailwindCoop) session and have everyone who wants to see and hear the fireworks install this mod. Friends without it can still join the session.
+Fireworks work in single-player with BepInEx alone. For a shared show, join the same [SailwindCoop](https://github.com/pander33/SailwindCoop) session and have everyone who wants to see and hear the fireworks install this mod. On servers that recognize version 1.0.2 as optional, friends without it can join without seeing or hearing the show. Older servers using strict mod matching may require everyone to install the same version.
+
+If you join mid-show, the mod uses the server clock to pick up where the show is now, without repeating the launch sound. If the server does not provide a synchronized clock, you still see new launches; the mod skips effects already in progress.
 
 The mod supports player-hosted games and SailwindCoop dedicated servers. Each player installs it in their own game folder. A dedicated server can relay the effects between crews without an extra server plugin.
 
