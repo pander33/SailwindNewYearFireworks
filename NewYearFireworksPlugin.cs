@@ -246,7 +246,7 @@ namespace SailwindNewYearFireworks
                 RetireOwn(_sessionState.LocalPlayerId, _ownBaselineRevision);
                 return;
             }
-            _sessionState.OnLocalBaselineActiveEvent(age, _ownBaselineDuration, _ownBaselineIsShow, Time.unscaledTime);
+            _sessionState.OnLocalBaselineActiveEvent(age, _ownBaselineDuration, _ownBaselineIsShow, Time.unscaledTime, _ownBaselineRevision);
         }
 
         private void OnStateChanged(
@@ -277,8 +277,11 @@ namespace SailwindNewYearFireworks
                     return;
                 }
 
-                if (keyId == FireworkProtocol.KeyLastActiveEvent && isBaseline)
-                    ReceiveBaseline(playerId, revision, value);
+                if (keyId == FireworkProtocol.KeyLastActiveEvent)
+                {
+                    _sessionState.ObserveActivePublication(playerId, revision, value);
+                    if (isBaseline) ReceiveBaseline(playerId, revision, value);
+                }
             });
         }
 
@@ -520,6 +523,16 @@ namespace SailwindNewYearFireworks
                 particleScale: _cfgParticleScale.Value);
         }
 
+        // The committed cache can already contain our echo when SetState completed synchronously.
+        // Match its exact payload; observing any other revision is not sufficient.
+        private void ObserveCachedPublication()
+        {
+            Guid owner = _sessionState.LocalPlayerId;
+            if (owner != Guid.Empty && _coop.TryGetState(CoopModBridge.ScopePlayer, FireworkProtocol.KeyLastActiveEvent,
+                out byte[] value, out uint rev, playerId: owner))
+                _sessionState.ObserveActivePublication(owner, rev, value);
+        }
+
         private void FlushPendingMaintenance(bool forceFlushStyle, bool inSession)
         {
             _sessionState.PollMaintenance(
@@ -564,17 +577,11 @@ namespace SailwindNewYearFireworks
                     value: publishDeferredEvent,
                     playerId: _sessionState.LocalPlayerId,
                     visibility: CoopModBridge.VisibilityPublic);
+                ObserveCachedPublication();
             }
 
-            if (clearPublishedEvent && _sessionState.LocalPlayerId != Guid.Empty)
-            {
-                _coop.SetState(
-                    scope: CoopModBridge.ScopePlayer,
-                    keyId: FireworkProtocol.KeyLastActiveEvent,
-                    value: null,
-                    playerId: _sessionState.LocalPlayerId,
-                    visibility: CoopModBridge.VisibilityPublic);
-            }
+            if (clearPublishedEvent)
+                RetireOwn(_sessionState.LocalPlayerId, _sessionState.TakeCleanupRevision());
         }
 
         private void OnDefaultStyleConfigChanged(object sender, EventArgs e)
@@ -738,13 +745,16 @@ namespace SailwindNewYearFireworks
                         float ttlDur = FireworkPalette.TotalDurationSeconds(launch.Style);
                         if (_sessionState.LocalPlayerId != Guid.Empty)
                         {
-                            _coop.SetState(
+                            if (_coop.SetState(
                                 scope: CoopModBridge.ScopePlayer,
                                 keyId: FireworkProtocol.KeyLastActiveEvent,
                                 value: activeBlob,
                                 playerId: _sessionState.LocalPlayerId,
-                                visibility: CoopModBridge.VisibilityPublic);
-                            _sessionState.RecordPublishedActiveEvent(ttlDur, isShow: false, Time.unscaledTime);
+                                visibility: CoopModBridge.VisibilityPublic))
+                            {
+                                _sessionState.RecordPublishedActiveEvent(ttlDur, isShow: false, Time.unscaledTime, activeBlob);
+                                ObserveCachedPublication();
+                            }
                         }
                         else
                         {
@@ -832,13 +842,16 @@ namespace SailwindNewYearFireworks
                         float ttlDur = FireworkShowChoreographer.ComputeTotalShowDuration(show);
                         if (_sessionState.LocalPlayerId != Guid.Empty)
                         {
-                            _coop.SetState(
+                            if (_coop.SetState(
                                 scope: CoopModBridge.ScopePlayer,
                                 keyId: FireworkProtocol.KeyLastActiveEvent,
                                 value: activeBlob,
                                 playerId: _sessionState.LocalPlayerId,
-                                visibility: CoopModBridge.VisibilityPublic);
-                            _sessionState.RecordPublishedActiveEvent(ttlDur, isShow: true, Time.unscaledTime);
+                                visibility: CoopModBridge.VisibilityPublic))
+                            {
+                                _sessionState.RecordPublishedActiveEvent(ttlDur, isShow: true, Time.unscaledTime, activeBlob);
+                                ObserveCachedPublication();
+                            }
                         }
                         else
                         {

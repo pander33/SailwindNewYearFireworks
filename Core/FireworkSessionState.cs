@@ -234,6 +234,41 @@ namespace SailwindNewYearFireworks.Core
         private float _flushNetworkAt;
         private float _flushConfigAt;
         private float _clearPublishedAt;
+        private uint _activeRevision, _dueCleanupRevision;
+        private byte[] _awaitingActivePublication;
+
+        private void ResetCleanup()
+        {
+            _activeRevision = _dueCleanupRevision = 0;
+            _awaitingActivePublication = null;
+        }
+
+        // Match a local publication only to its own committed state echo, never to whatever value
+        // happens to occupy the player's active-effect key at expiration.
+        public void ObserveActivePublication(Guid playerId, uint revision, byte[] payload)
+        {
+            if (playerId == Guid.Empty || playerId != LocalPlayerId || revision == 0 ||
+                _awaitingActivePublication == null || payload == null ||
+                payload.Length != _awaitingActivePublication.Length) return;
+            for (int i = 0; i < payload.Length; ++i)
+                if (payload[i] != _awaitingActivePublication[i]) return;
+            _activeRevision = revision;
+            _awaitingActivePublication = null;
+        }
+
+        public uint TakeCleanupRevision()
+        {
+            uint revision = _dueCleanupRevision;
+            _dueCleanupRevision = 0;
+            return revision;
+        }
+
+        private void ExpireCleanup()
+        {
+            _dueCleanupRevision = _activeRevision;
+            _activeRevision = 0;
+            _awaitingActivePublication = null;
+        }
         private float _activeShowEndsAt;
         private bool _preSessionNetworkStylePending;
         private bool _needsDeleteStalePublishedEvent;
@@ -255,6 +290,7 @@ namespace SailwindNewYearFireworks.Core
 
         public void BeginSession(Guid localPlayerId, bool hasServerStyle, FireworkSelection serverStyle)
         {
+            ResetCleanup();
             LocalPlayerId = localPlayerId;
             HasPublishedActiveEvent = false;
             _needsDeleteStalePublishedEvent = false;
@@ -289,6 +325,7 @@ namespace SailwindNewYearFireworks.Core
 
         public void EndSession()
         {
+            ResetCleanup();
             LocalPlayerId = Guid.Empty;
             PreferredStyleNetworkDirty = false;
             _preSessionNetworkStylePending = false;
@@ -369,8 +406,10 @@ namespace SailwindNewYearFireworks.Core
             return isShow || nowUnscaled >= _activeShowEndsAt;
         }
 
-        public void RecordPublishedActiveEvent(float durationSeconds, bool isShow, float nowUnscaled)
+        public void RecordPublishedActiveEvent(float durationSeconds, bool isShow, float nowUnscaled, byte[] payload = null)
         {
+            ResetCleanup();
+            _awaitingActivePublication = payload;
             float clampedDur = durationSeconds < 0.5f ? 0.5f : durationSeconds;
             float clearAt = nowUnscaled + clampedDur + EventTtlPaddingSeconds;
             if (!HasPublishedActiveEvent || clearAt > _clearPublishedAt)
@@ -408,10 +447,15 @@ namespace SailwindNewYearFireworks.Core
             _needsDeleteStalePublishedEvent = false;
         }
 
-        public void OnLocalBaselineActiveEvent(double ageSeconds, float totalDurationSeconds, bool isShow, float nowUnscaled)
+        public void OnLocalBaselineActiveEvent(double ageSeconds, float totalDurationSeconds, bool isShow, float nowUnscaled, uint revision = 0)
         {
-            if (_deferredActiveEventPayload != null || HasPublishedActiveEvent)
+            if (_deferredActiveEventPayload != null || _awaitingActivePublication != null ||
+                (HasPublishedActiveEvent && (revision == 0 || revision <= _activeRevision)))
                 return;
+            _activeRevision = revision;
+            _needsDeleteStalePublishedEvent = false;
+            HasPublishedActiveEvent = false;
+            _activeShowEndsAt = 0f;
 
             if (ageSeconds < 0 || ageSeconds >= totalDurationSeconds)
             {
@@ -479,7 +523,7 @@ namespace SailwindNewYearFireworks.Core
                 if (nowUnscaled - firedAt < dur - 0.35f)
                 {
                     publishDeferredActiveEvent = payload;
-                    RecordPublishedActiveEvent(dur, isShow, firedAt);
+                    RecordPublishedActiveEvent(dur, isShow, firedAt, payload);
                 }
             }
 
@@ -489,6 +533,7 @@ namespace SailwindNewYearFireworks.Core
                 _needsDeleteStalePublishedEvent = false;
                 HasPublishedActiveEvent = false;
                 _activeShowEndsAt = 0f;
+                ExpireCleanup();
                 clearPublishedActiveEvent = true;
             }
         }

@@ -69,13 +69,37 @@ namespace FireworkSmoke
             bridge.SetState(CoopModBridge.ScopePlayer, effectKey, new byte[] { 1 }, playerId: pid);
             if (!bridge.TryGetState(CoopModBridge.ScopePlayer, effectKey, out _, out uint oldRevision, playerId: pid))
                 throw new Exception("fixture missing old active key");
+            var lifetime = new FireworkSessionState(FireworkSelection.FestiveMix);
+            lifetime.BeginSession(pid, false, FireworkSelection.FestiveMix);
+            lifetime.OnLocalBaselineActiveEvent(1.0, 12f, false, 0f, oldRevision);
             bridge.SetState(CoopModBridge.ScopePlayer, effectKey, new byte[] { 2 }, playerId: pid);
+            lifetime.PollMaintenance(40f, true, false, out _, out _, out bool due, out _);
+            uint expiredRevision = lifetime.TakeCleanupRevision();
+            if (!due || expiredRevision != oldRevision)
+                throw new Exception("expiry lost its observed old revision");
             byte cleanup = 255;
-            bridge.SubmitSingleCas(CoopModBridge.ScopePlayer, effectKey, null, oldRevision,
+            bridge.SubmitSingleCas(CoopModBridge.ScopePlayer, effectKey, null, expiredRevision,
                 (req, op, status, revs, err) => cleanup = status, playerId: pid);
             if (cleanup != CoopModBridge.ReceiptConflict ||
                 !bridge.TryGetState(CoopModBridge.ScopePlayer, effectKey, out byte[] stillActive, out _, playerId: pid) || stillActive[0] != 2)
                 throw new Exception("stale own-effect cleanup erased a newer launch");
+            // Now receive B as a proper own baseline. Its own expiry deletes only B.
+            if (!bridge.TryGetState(CoopModBridge.ScopePlayer, effectKey, out _, out uint newerRevision, playerId: pid))
+                throw new Exception("new baseline fixture missing");
+            var foreign = Guid.NewGuid();
+            bridge.SetState(CoopModBridge.ScopePlayer, effectKey, new byte[] { 3 }, playerId: foreign);
+            lifetime.OnLocalBaselineActiveEvent(1.0, 12f, false, 41f, newerRevision);
+            lifetime.PollMaintenance(82f, true, false, out _, out _, out due, out _);
+            expiredRevision = lifetime.TakeCleanupRevision();
+            if (!due || expiredRevision != newerRevision)
+                throw new Exception("subsequent baseline lost its own revision");
+            bridge.SubmitSingleCas(CoopModBridge.ScopePlayer, effectKey, null, expiredRevision,
+                (req, op, status, revs, err) => cleanup = status, playerId: pid);
+            if (cleanup != CoopModBridge.ReceiptApplied ||
+                bridge.TryGetState(CoopModBridge.ScopePlayer, effectKey, out _, out _, playerId: pid) ||
+                !bridge.TryGetState(CoopModBridge.ScopePlayer, effectKey, out byte[] other, out _, playerId: foreign) ||
+                other[0] != 3)
+                throw new Exception("subsequent cleanup changed foreign player state");
             bool sawStateChanged = false;
             bridge.StateChanged += (sc, kId, b, v, item, p, scene, rev, del, fromServ, isBase, val) =>
             {
@@ -132,6 +156,7 @@ namespace FireworkSmoke
             RunTest("FireworkShowChoreographer deterministic sequence & timing", TestShowChoreographer);
             RunTest("FireworkDeduplicator capacity, Contains & eviction", TestDeduplicator);
             RunTest("FireworkBallistics ascent, spiral taper, NaN guards & quench", TestBallistics);
+            RunTest("Active expiry uses observed CAS revision and keeps newer state", TestOwnExpiryRevision);
             RunTest("Owned baseline expires by monotonic observation if no network clock arrives", TestOwnBaselineTimeout);
             RunTest("Persisted baseline applies live launch normalization", TestBaselineNormalization);
             RunTest("FireworkPendingQueue run clock, restart, duplicate, rocket & show skew and grace", TestPendingQueue);
@@ -438,6 +463,57 @@ namespace FireworkSmoke
             };
             FireworkAscentSample quenched = FireworkBallistics.EvaluateAscent(seaLevelShot, 0.22f);
             Assert(quenched.Quenched, "Low underwater origin should quench");
+        }
+
+        private static void TestOwnExpiryRevision()
+        {
+            Guid pid = Guid.NewGuid();
+            var state = new FireworkSessionState(FireworkSelection.FestiveMix);
+            state.BeginSession(pid, false, FireworkSelection.FestiveMix);
+            var arm = typeof(FireworkSessionState).GetMethod("OnLocalBaselineActiveEvent", new[] { typeof(double), typeof(float), typeof(bool), typeof(float), typeof(uint) });
+            var take = typeof(FireworkSessionState).GetMethod("TakeCleanupRevision");
+            Assert(arm != null && take != null, "cleanup timer must carry the actual baseline revision until CAS");
+            void Arm(double age, float at, uint rev) => arm.Invoke(state, new object[] { age, 12f, false, at, rev });
+            uint Take(float at)
+            {
+                state.PollMaintenance(at, true, false, out _, out _, out bool clear, out _);
+                return clear ? (uint)take.Invoke(state, null) : 0u;
+            }
+            // Baseline revision 7 is active on a synchronized clock. Before its timer fires,
+            // server commits a different active effect at revision 8; CAS(7) cannot erase it.
+            Arm(1, 0, 7);
+            uint currentRevision = 8; byte[] serverValue = { 8 };
+            uint expired = Take(40);
+            if (expired == currentRevision) serverValue = null;
+            Assert(expired == 7 && serverValue != null, "active baseline expiration must target rev7, not latest rev8");
+            Assert(Take(41) == 0, "expired witness is one-shot");
+
+            // A subsequent baseline from that same key is now tracked separately.
+            Arm(1, 42, 8);
+            Assert(Take(43) == 0 && Take(80) == 8, "subsequent baseline has its own expiration revision");
+            Arm(1, 81, 9);
+            Arm(1, 82, 10);
+            Assert(Take(120) == 10, "newer baseline replaces previous baseline timer and witness");
+
+            // A locally published payload gains its witness only from a matching own-owner state
+            // acknowledgement. Foreign or unrelated state must not be captured.
+            var record = typeof(FireworkSessionState).GetMethod("RecordPublishedActiveEvent");
+            var observe = typeof(FireworkSessionState).GetMethod("ObserveActivePublication");
+            Assert(observe != null, "publication cleanup needs committed revision witness");
+            byte[] local = { 1, 2, 3 };
+            Arm(1, 120, 11);
+            record.Invoke(state, new object[] { 12f, false, 121f, local });
+            observe.Invoke(state, new object[] { Guid.NewGuid(), 11u, local });
+            observe.Invoke(state, new object[] { pid, 12u, new byte[] { 9 } });
+            observe.Invoke(state, new object[] { pid, 13u, local });
+            observe.Invoke(state, new object[] { pid, 14u, new byte[] { 9 } });
+            Assert(Take(160) == 13, "normal local publication expires only its confirmed own revision");
+            record.Invoke(state, new object[] { 12f, false, 161f, local });
+            Arm(1, 162, 15);
+            Assert(Take(200) == 0, "unconfirmed local publish must not take another baseline revision");
+            Arm(100, 201, 16); // expired A's deletion was queued
+            Arm(1, 202, 17);   // B arrives before maintenance
+            Assert(Take(203) == 0 && Take(240) == 17, "stale baseline A cannot force immediate retirement of active B");
         }
 
         private static void TestOwnBaselineTimeout()
