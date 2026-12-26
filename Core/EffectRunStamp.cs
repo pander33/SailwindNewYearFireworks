@@ -24,6 +24,18 @@ namespace SailwindNewYearFireworks.Core
             return true;
         }
 
+        /// <summary>A missing synchronized sample delays resolution only until the entire event could
+        /// have ended since receipt. Receipt itself is an upper bound on the launch instant.</summary>
+        public bool TryResolveOwnBaseline(EffectRunStamp now, double receivedRealtime, double nowRealtime,
+            double ttlSeconds, out double ageSeconds)
+        {
+            ageSeconds = -1;
+            if (!IsValid || nowRealtime - receivedRealtime >= ttlSeconds) return true;
+            if (!now.IsValid) return false;
+            if (TryAge(now, out double elapsed)) ageSeconds = elapsed;
+            return true;
+        }
+
         public byte[] Wrap(byte[] payload)
         {
             if (!IsValid || payload == null || !LengthAllowed(payload.Length)) return null;
