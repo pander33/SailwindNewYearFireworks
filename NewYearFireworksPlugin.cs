@@ -165,31 +165,15 @@ namespace SailwindNewYearFireworks
                 _sessionState.BeginSession(localPlayerId, hasServerStyle, serverStyle);
 
                 if (localPlayerId != Guid.Empty &&
-                    _coop.TryGetState(CoopModBridge.ScopePlayer, FireworkProtocol.KeyLastActiveEvent, out byte[] rawSelfEvent, out _, playerId: localPlayerId) &&
-                    FireworkProtocol.TryDecodeActiveEvent(rawSelfEvent, out FireworkActiveEventKind kind, out FireworkLaunchData selfRocket, out FireworkShowData selfShow))
-                {
-                    long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    if (kind == FireworkActiveEventKind.Rocket)
-                    {
-                        FireworkLaunchData safeRocket = FireworkProtocol.SanitizeLaunch(selfRocket);
-                        double ageSec = (nowMs - safeRocket.FiredAtUtcMs) * 0.001;
-                        _sessionState.OnLocalBaselineActiveEvent(ageSec, FireworkPalette.TotalDurationSeconds(safeRocket.Style), isShow: false, Time.unscaledTime);
-                        _pendingQueue.EnqueueRocket(safeRocket, isBaseline: true, nowRealtimeSec: Time.unscaledTime, dedup: _rocketDedup);
-                    }
-                    else if (kind == FireworkActiveEventKind.Show)
-                    {
-                        FireworkShowData safeShow = FireworkProtocol.SanitizeShow(selfShow);
-                        double ageSec = (nowMs - safeShow.StartedAtUtcMs) * 0.001;
-                        _sessionState.OnLocalBaselineActiveEvent(ageSec, FireworkShowChoreographer.ComputeTotalShowDuration(safeShow), isShow: true, Time.unscaledTime);
-                        _pendingQueue.EnqueueShow(safeShow, isBaseline: true, nowRealtimeSec: Time.unscaledTime, dedup: _showDedup);
-                    }
-                }
+                    _coop.TryGetState(CoopModBridge.ScopePlayer, FireworkProtocol.KeyLastActiveEvent, out byte[] active, out _, playerId: localPlayerId))
+                    ReceiveBaseline(localPlayerId, active);
             });
         }
 
         private void OnSessionEnded(string reason)
         {
             if (_destroyed) return;
+            _ownBaseline = default;
             _sessionState.EndSession();
             _rocketDedup.Clear();
             _showDedup.Clear();
@@ -199,6 +183,40 @@ namespace SailwindNewYearFireworks
             _nextShowAllowedAt = 0f;
             if (_visuals != null)
                 _visuals.ClearAll();
+        }
+
+        private static EffectRunStamp Clock() => CoopModBridge.TryGetNetworkRunTimeMs(out Guid run, out long ms)
+            ? new EffectRunStamp(run, ms) : default;
+
+        private EffectRunStamp _ownBaseline;
+        private float _ownBaselineDuration;
+        private bool _ownBaselineIsShow;
+
+        private void ReceiveBaseline(Guid playerId, byte[] value)
+        {
+            if (!EffectRunStamp.TryUnwrap(value, out var stamp, out byte[] payload) ||
+                !FireworkProtocol.TryDecodeActiveEvent(payload, out var kind, out var launch, out var show)) return;
+            bool isShow = kind == FireworkActiveEventKind.Show;
+            if (isShow) _pendingQueue.EnqueueShow(show, true, Time.unscaledTime, _showDedup, stamp);
+            else _pendingQueue.EnqueueRocket(launch, true, Time.unscaledTime, _rocketDedup, stamp);
+            if (playerId != Guid.Empty && playerId == _sessionState.LocalPlayerId)
+            {
+                _ownBaseline = stamp;
+                _ownBaselineIsShow = isShow;
+                _ownBaselineDuration = isShow ? FireworkShowChoreographer.ComputeTotalShowDuration(show)
+                    : FireworkPalette.TotalDurationSeconds(launch.Style);
+                CheckOwnBaseline();
+            }
+        }
+
+        private void CheckOwnBaseline()
+        {
+            if (!_ownBaseline.IsValid) return;
+            var now = Clock();
+            if (!now.IsValid) return; // sample can follow admission/baseline delivery
+            double age = _ownBaseline.TryAge(now, out double elapsed) ? elapsed : -1;
+            _ownBaseline = default;
+            _sessionState.OnLocalBaselineActiveEvent(age, _ownBaselineDuration, _ownBaselineIsShow, Time.unscaledTime);
         }
 
         private void OnStateChanged(
@@ -230,32 +248,7 @@ namespace SailwindNewYearFireworks
                 }
 
                 if (keyId == FireworkProtocol.KeyLastActiveEvent && isBaseline)
-                {
-                    if (!FireworkProtocol.TryDecodeActiveEvent(value, out FireworkActiveEventKind kind, out FireworkLaunchData launch, out FireworkShowData show))
-                        return;
-
-                    long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    if (kind == FireworkActiveEventKind.Rocket)
-                    {
-                        FireworkLaunchData safeRocket = FireworkProtocol.SanitizeLaunch(launch);
-                        if (_sessionState.LocalPlayerId != Guid.Empty && playerId == _sessionState.LocalPlayerId)
-                        {
-                            double ageSec = (nowMs - safeRocket.FiredAtUtcMs) * 0.001;
-                            _sessionState.OnLocalBaselineActiveEvent(ageSec, FireworkPalette.TotalDurationSeconds(safeRocket.Style), isShow: false, Time.unscaledTime);
-                        }
-                        _pendingQueue.EnqueueRocket(safeRocket, isBaseline: true, nowRealtimeSec: Time.unscaledTime, dedup: _rocketDedup);
-                    }
-                    else if (kind == FireworkActiveEventKind.Show)
-                    {
-                        FireworkShowData safeShow = FireworkProtocol.SanitizeShow(show);
-                        if (_sessionState.LocalPlayerId != Guid.Empty && playerId == _sessionState.LocalPlayerId)
-                        {
-                            double ageSec = (nowMs - safeShow.StartedAtUtcMs) * 0.001;
-                            _sessionState.OnLocalBaselineActiveEvent(ageSec, FireworkShowChoreographer.ComputeTotalShowDuration(safeShow), isShow: true, Time.unscaledTime);
-                        }
-                        _pendingQueue.EnqueueShow(safeShow, isBaseline: true, nowRealtimeSec: Time.unscaledTime, dedup: _showDedup);
-                    }
-                }
+                    ReceiveBaseline(playerId, value);
             });
         }
 
@@ -334,6 +327,7 @@ namespace SailwindNewYearFireworks
             bool inSession = CoopModBridge.IsInSession;
             if (_wasInSession && !inSession)
             {
+                _ownBaseline = default;
                 _sessionState.EndSession();
                 _rocketDedup.Clear();
                 _showDedup.Clear();
@@ -346,6 +340,7 @@ namespace SailwindNewYearFireworks
             }
             _wasInSession = inSession;
 
+            CheckOwnBaseline();
             FlushPendingMaintenance(forceFlushStyle: false, inSession: inSession);
 
             if (!GameState.playing)
@@ -355,7 +350,7 @@ namespace SailwindNewYearFireworks
 
                 _pendingQueue.DrainReady(
                     worldReady: false,
-                    nowUtcMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    clock: _pendingQueue.Count == 0 ? default : Clock(),
                     nowRealtimeSec: Time.unscaledTime,
                     observerRealPos: default(FireworkVec3),
                     horizonMeters: FireworkVisualController.ObserverHorizonCullMeters,
@@ -371,7 +366,7 @@ namespace SailwindNewYearFireworks
                 _visuals.PauseActiveAudio();
                 _pendingQueue.DrainReady(
                     worldReady: false,
-                    nowUtcMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    clock: _pendingQueue.Count == 0 ? default : Clock(),
                     nowRealtimeSec: Time.unscaledTime,
                     observerRealPos: default(FireworkVec3),
                     horizonMeters: FireworkVisualController.ObserverHorizonCullMeters,
@@ -458,7 +453,7 @@ namespace SailwindNewYearFireworks
 
             _pendingQueue.DrainReady(
                 worldReady: worldSettled,
-                nowUtcMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                clock: _pendingQueue.Count == 0 ? default : Clock(),
                 nowRealtimeSec: Time.unscaledTime,
                 observerRealPos: observerReal,
                 horizonMeters: FireworkVisualController.ObserverHorizonCullMeters,
@@ -705,9 +700,10 @@ namespace SailwindNewYearFireworks
                         rawPayload: payload,
                         reliable: true);
 
-                    if (_sessionState.ShouldPublishActiveEvent(isShow: false, Time.unscaledTime))
+                    var stamp = Clock();
+                    if (stamp.IsValid && _sessionState.ShouldPublishActiveEvent(isShow: false, Time.unscaledTime))
                     {
-                        byte[] activeBlob = FireworkProtocol.EncodeActiveRocketEvent(launch);
+                        byte[] activeBlob = stamp.Wrap(FireworkProtocol.EncodeActiveRocketEvent(launch));
                         float ttlDur = FireworkPalette.TotalDurationSeconds(launch.Style);
                         if (_sessionState.LocalPlayerId != Guid.Empty)
                         {
@@ -798,21 +794,25 @@ namespace SailwindNewYearFireworks
                         rawPayload: payload,
                         reliable: true);
 
-                    byte[] activeBlob = FireworkProtocol.EncodeActiveShowEvent(show);
-                    float ttlDur = FireworkShowChoreographer.ComputeTotalShowDuration(show);
-                    if (_sessionState.LocalPlayerId != Guid.Empty)
+                    var stamp = Clock();
+                    if (stamp.IsValid)
                     {
-                        _coop.SetState(
-                            scope: CoopModBridge.ScopePlayer,
-                            keyId: FireworkProtocol.KeyLastActiveEvent,
-                            value: activeBlob,
-                            playerId: _sessionState.LocalPlayerId,
-                            visibility: CoopModBridge.VisibilityPublic);
-                        _sessionState.RecordPublishedActiveEvent(ttlDur, isShow: true, Time.unscaledTime);
-                    }
-                    else
-                    {
-                        _sessionState.DeferActiveEventPublish(activeBlob, ttlDur, isShow: true, Time.unscaledTime);
+                        byte[] activeBlob = stamp.Wrap(FireworkProtocol.EncodeActiveShowEvent(show));
+                        float ttlDur = FireworkShowChoreographer.ComputeTotalShowDuration(show);
+                        if (_sessionState.LocalPlayerId != Guid.Empty)
+                        {
+                            _coop.SetState(
+                                scope: CoopModBridge.ScopePlayer,
+                                keyId: FireworkProtocol.KeyLastActiveEvent,
+                                value: activeBlob,
+                                playerId: _sessionState.LocalPlayerId,
+                                visibility: CoopModBridge.VisibilityPublic);
+                            _sessionState.RecordPublishedActiveEvent(ttlDur, isShow: true, Time.unscaledTime);
+                        }
+                        else
+                        {
+                            _sessionState.DeferActiveEventPublish(activeBlob, ttlDur, isShow: true, Time.unscaledTime);
+                        }
                     }
                 }
 

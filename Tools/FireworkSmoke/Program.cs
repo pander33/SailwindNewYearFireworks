@@ -41,6 +41,8 @@ namespace FireworkSmoke
                 throw new Exception("Expected IsCoopLoaded == false in isolated Solo AppDomain");
             if (CoopModBridge.IsInSession)
                 throw new Exception("Expected IsInSession == false offline");
+            if (CoopModBridge.TryGetNetworkRunTimeMs(out Guid run, out long ms) || run != Guid.Empty || ms != 0)
+                throw new Exception("Solo cannot invent a server run or clock");
             if (CoopModBridge.Topology != CoopModBridge.TopologyOffline)
                 throw new Exception("Expected TopologyOffline == 0");
 
@@ -118,7 +120,7 @@ namespace FireworkSmoke
             RunTest("FireworkShowChoreographer deterministic sequence & timing", TestShowChoreographer);
             RunTest("FireworkDeduplicator capacity, Contains & eviction", TestDeduplicator);
             RunTest("FireworkBallistics ascent, spiral taper, NaN guards & quench", TestBallistics);
-            RunTest("FireworkPendingQueue rockets + shows, separate dedup, NTP skew & grace", TestPendingQueue);
+            RunTest("FireworkPendingQueue run clock, restart, duplicate, rocket & show skew and grace", TestPendingQueue);
             RunTest("FireworkSessionState anti-clobber, pre-session deferred show & dynamic TTL", TestSessionState);
             RunTest("FireworkInboundRateLimiter burst, refill, sender isolation & pruning", TestInboundRateLimiter);
             RunTest("CoopModBridge Solo/Offline fallback (isolated child AppDomain)", TestSoloBridgeChildDomain);
@@ -428,6 +430,8 @@ namespace FireworkSmoke
         {
             var rocketDedup = new FireworkDeduplicator(256);
             var showDedup = new FireworkDeduplicator(64);
+            Guid run = Guid.NewGuid();
+            EffectRunStamp Stamp(long t) => new EffectRunStamp(run, t);
             var queue = new FireworkPendingQueue();
 
             var boatReal = new FireworkVec3(50000f, 3f, 50000f);
@@ -442,18 +446,56 @@ namespace FireworkSmoke
                 FiredAtUtcMs = 100_000L,
             };
 
-            Assert(queue.EnqueueRocket(rocket, isBaseline: true, nowRealtimeSec: 1.0, dedup: rocketDedup), "Enqueue baseline rocket");
+            // The same one-second-old launch must render at age 1 regardless of sender wall clock.
+            foreach (int skewMs in new[] { -30_000, -1000, 0, 1000, 30_000 })
+            {
+                var skewedLaunch = rocket;
+                skewedLaunch.FiredAtUtcMs = 100_000L + skewMs;
+                var skewQueue = new FireworkPendingQueue();
+                float observedAge = -1f;
+                byte[] live = FireworkProtocol.EncodeActiveRocketEvent(skewedLaunch);
+                byte[] stamped = Stamp(100_000L).Wrap(live);
+                Assert(EffectRunStamp.TryUnwrap(stamped, out var launchedAt, out var body), "decode state envelope");
+                Assert(!EffectRunStamp.TryUnwrap(live, out _, out _) &&
+                    !FireworkProtocol.TryDecodeActiveEvent(stamped, out _, out _, out _), "old/new readers must not confuse state and live formats");
+                Assert(FireworkProtocol.TryDecodeActiveEvent(body, out _, out skewedLaunch, out _), "preserve current payload");
+                skewQueue.EnqueueRocket(skewedLaunch, true, 0, null, launchedAt);
+                skewQueue.DrainReady(true, Stamp(101_000L), 0, boatReal, 8000, null, null, (l, age, sfx) => { observedAge = age; return true; }, null);
+                Assert(Math.Abs(observedAge - 1f) < 0.001f, "late join: wrong age at wall skew " + skewMs + ": " + observedAge);
+            }
+
+            // No sample yet: defer. Same tick in a new server run: discard, without marking
+            // the UID. A real live arrival remains playable and is delivered exactly once.
+            var restart = new FireworkPendingQueue();
+            var seen = new FireworkDeduplicator(64);
+            Assert(!restart.EnqueueRocket(rocket, true, 0, seen), "no clock on legacy baseline");
+            Assert(restart.EnqueueRocket(rocket, true, 0, seen, Stamp(100_000)), "stamp a join baseline");
+            int delivered = 0;
+            void Drain(EffectRunStamp clock) => restart.DrainReady(true, clock, 0, boatReal, 8000, seen, null, (l, age, sfx) => { delivered++; return true; }, null);
+            Drain(default);
+            Assert(restart.Count == 1 && delivered == 0, "wait for network clock");
+            Drain(new EffectRunStamp(Guid.NewGuid(), 101_000));
+            Assert(restart.Count == 0 && delivered == 0 && !seen.Contains(rocket.RocketUid), "server restart cannot replay previous run");
+            restart.EnqueueRocket(rocket, true, 0, seen, Stamp(1_000));
+            Drain(Stamp(101_000));
+            Assert(restart.Count == 0 && delivered == 0, "same run, truly expired");
+            restart.EnqueueRocket(rocket, true, 0, seen, Stamp(100_000));
+            Assert(restart.EnqueueRocket(rocket, false, 0, seen), "live wins over queued baseline");
+            Drain(default);
+            Assert(!restart.EnqueueRocket(rocket, true, 0, seen, Stamp(100_000)) && delivered == 1, "late baseline cannot duplicate live");
+
+            Assert(queue.EnqueueRocket(rocket, isBaseline: true, nowRealtimeSec: 1.0, dedup: rocketDedup, stamp: Stamp(100_000L)), "Enqueue baseline rocket");
             int spawnedRockets = 0;
-            queue.DrainReady(false, 102_000L, 1.0, preTeleport, 8000f, rocketDedup, showDedup, (l, age, sfx) => { spawnedRockets++; return true; }, null);
+            queue.DrainReady(false, Stamp(102_000L), 1.0, preTeleport, 8000f, rocketDedup, showDedup, (l, age, sfx) => { spawnedRockets++; return true; }, null);
             Assert(spawnedRockets == 0 && queue.Count == 1 && !rocketDedup.Contains(701u), "Loading frame preserves queue");
 
             for (int f = 0; f < 3; f++)
-                queue.DrainReady(true, 102_000L, 1.1 + f * 0.1, preTeleport, 8000f, rocketDedup, showDedup, (l, age, sfx) => { spawnedRockets++; return true; }, null);
+                queue.DrainReady(true, Stamp(102_000L), 1.1 + f * 0.1, preTeleport, 8000f, rocketDedup, showDedup, (l, age, sfx) => { spawnedRockets++; return true; }, null);
             Assert(spawnedRockets == 0 && queue.Count == 1, "Pre-teleport grace window keeps distant baseline");
 
             float spawnAge = -1f;
             bool spawnSfx = true;
-            queue.DrainReady(true, 102_500L, 1.5, boatReal, 8000f, rocketDedup, showDedup, (l, age, sfx) => { spawnedRockets++; spawnAge = age; spawnSfx = sfx; return true; }, null);
+            queue.DrainReady(true, Stamp(102_500L), 1.5, boatReal, 8000f, rocketDedup, showDedup, (l, age, sfx) => { spawnedRockets++; spawnAge = age; spawnSfx = sfx; return true; }, null);
             Assert(spawnedRockets == 1 && Math.Abs(spawnAge - 2.5f) < 0.01f && !spawnSfx && queue.Count == 0 && rocketDedup.Contains(701u), "Post-teleport rocket drain");
 
             // Identical numeric UID across rocket vs show does NOT collide
@@ -468,8 +510,19 @@ namespace FireworkSmoke
             };
             Assert(queue.EnqueueShow(sameIdShow, isBaseline: false, nowRealtimeSec: 2.0, dedup: showDedup), "Same numeric UID across rocket/show must not collide");
             int sameIdSpawned = 0;
-            queue.DrainReady(true, 103_200L, 2.2, boatReal, 8000f, rocketDedup, showDedup, null, (sh, age, sfx) => { sameIdSpawned++; return true; });
+            queue.DrainReady(true, Stamp(103_200L), 2.2, boatReal, 8000f, rocketDedup, showDedup, null, (sh, age, sfx) => { sameIdSpawned++; return true; });
             Assert(sameIdSpawned == 1 && showDedup.Contains(701u), "Show UID 701 should spawn independently of Rocket UID 701");
+
+            var joinedShow = new FireworkPendingQueue();
+            var joinedShows = new FireworkDeduplicator(64);
+            Assert(EffectRunStamp.TryUnwrap(Stamp(100_000).Wrap(FireworkProtocol.EncodeActiveShowEvent(sameIdShow)), out var showStamp, out var showBody) &&
+                FireworkProtocol.TryDecodeActiveEvent(showBody, out _, out _, out _), "decode stamped show");
+            sameIdShow.StartedAtUtcMs += 30_000;
+            Assert(joinedShow.EnqueueShow(sameIdShow, true, 3, joinedShows, showStamp), "late show with wall clock skew");
+            float showAge = -1;
+            joinedShow.DrainReady(true, Stamp(101_000), 3, boatReal, 8000, null, joinedShows, null,
+                (sh, age, sound) => { showAge = age; return true; });
+            Assert(Math.Abs(showAge - 1f) < 0.001f, "late show age is server time");
 
             // Mortar show deferred live at 12 km until ship sails within 8 km; flooding 300 rocket UIDs does not evict active show dedup
             var distantShow = new FireworkShowData
@@ -488,10 +541,10 @@ namespace FireworkSmoke
 
             int spawnedShows = 0;
             for (int f = 0; f < 20; f++)
-                queue.DrainReady(true, 110_000L, 10.0 + f * 0.25, boatReal, 8000f, rocketDedup, showDedup, null, (sh, age, sfx) => { spawnedShows++; return true; });
+                queue.DrainReady(true, Stamp(110_000L), 10.0 + f * 0.25, boatReal, 8000f, rocketDedup, showDedup, null, (sh, age, sfx) => { spawnedShows++; return true; });
             Assert(spawnedShows == 0 && queue.Count == 1 && !showDedup.Contains(801u), "Live 12 km show stays queued");
 
-            queue.DrainReady(true, 116_000L, 16.0, new FireworkVec3(55000f, 3f, 50000f), 8000f, rocketDedup, showDedup, null, (sh, age, sfx) => { spawnedShows++; return true; });
+            queue.DrainReady(true, Stamp(116_000L), 16.0, new FireworkVec3(55000f, 3f, 50000f), 8000f, rocketDedup, showDedup, null, (sh, age, sfx) => { spawnedShows++; return true; });
             Assert(spawnedShows == 1 && queue.Count == 0 && showDedup.Contains(801u), "Live show spawns once inside 8 km");
         }
 

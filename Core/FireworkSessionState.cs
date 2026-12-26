@@ -12,7 +12,6 @@ namespace SailwindNewYearFireworks.Core
     {
         public const int MaxPending = 48;
         public const double SettledBaselineCullGraceSeconds = 2.5;
-        public const double BaselineMaxNegativeSkewSeconds = 15.0;
 
         private sealed class Entry
         {
@@ -21,6 +20,7 @@ namespace SailwindNewYearFireworks.Core
             public FireworkLaunchData Launch;
             public FireworkShowData Show;
             public bool IsBaseline;
+            public EffectRunStamp Stamp;
             public double ReceivedRealtimeSec;
             public double FirstSettledOutOfRangeRealtimeSec;
         }
@@ -29,8 +29,9 @@ namespace SailwindNewYearFireworks.Core
 
         public int Count => _entries.Count;
 
-        public bool EnqueueRocket(in FireworkLaunchData launch, bool isBaseline, double nowRealtimeSec, FireworkDeduplicator dedup)
+        public bool EnqueueRocket(in FireworkLaunchData launch, bool isBaseline, double nowRealtimeSec, FireworkDeduplicator dedup, EffectRunStamp stamp = default)
         {
+            if (isBaseline && !stamp.IsValid) return false;
             if (launch.RocketUid == 0u)
                 return false;
             if (dedup != null && dedup.Contains(launch.RocketUid))
@@ -39,7 +40,15 @@ namespace SailwindNewYearFireworks.Core
             for (int i = 0; i < _entries.Count; i++)
             {
                 if (!_entries[i].IsShow && _entries[i].Uid == launch.RocketUid)
+                {
+                    if (!isBaseline && _entries[i].IsBaseline)
+                    {
+                        // A live packet wins over an unverified/stale baseline with the same UID.
+                        _entries.RemoveAt(i);
+                        break;
+                    }
                     return false;
+                }
             }
 
             if (_entries.Count >= MaxPending)
@@ -51,14 +60,16 @@ namespace SailwindNewYearFireworks.Core
                 Uid = launch.RocketUid,
                 Launch = launch,
                 IsBaseline = isBaseline,
+                Stamp = stamp,
                 ReceivedRealtimeSec = nowRealtimeSec,
                 FirstSettledOutOfRangeRealtimeSec = -1.0,
             });
             return true;
         }
 
-        public bool EnqueueShow(in FireworkShowData show, bool isBaseline, double nowRealtimeSec, FireworkDeduplicator dedup)
+        public bool EnqueueShow(in FireworkShowData show, bool isBaseline, double nowRealtimeSec, FireworkDeduplicator dedup, EffectRunStamp stamp = default)
         {
+            if (isBaseline && !stamp.IsValid) return false;
             if (show.ShowUid == 0u)
                 return false;
             if (dedup != null && dedup.Contains(show.ShowUid))
@@ -67,7 +78,15 @@ namespace SailwindNewYearFireworks.Core
             for (int i = 0; i < _entries.Count; i++)
             {
                 if (_entries[i].IsShow && _entries[i].Uid == show.ShowUid)
+                {
+                    if (!isBaseline && _entries[i].IsBaseline)
+                    {
+                        // A live packet wins over an unverified/stale baseline with the same UID.
+                        _entries.RemoveAt(i);
+                        break;
+                    }
                     return false;
+                }
             }
 
             if (_entries.Count >= MaxPending)
@@ -79,6 +98,7 @@ namespace SailwindNewYearFireworks.Core
                 Uid = show.ShowUid,
                 Show = show,
                 IsBaseline = isBaseline,
+                Stamp = stamp,
                 ReceivedRealtimeSec = nowRealtimeSec,
                 FirstSettledOutOfRangeRealtimeSec = -1.0,
             });
@@ -87,7 +107,7 @@ namespace SailwindNewYearFireworks.Core
 
         public void DrainReady(
             bool worldReady,
-            long nowUtcMs,
+            EffectRunStamp clock,
             double nowRealtimeSec,
             in FireworkVec3 observerRealPos,
             float horizonMeters,
@@ -115,18 +135,18 @@ namespace SailwindNewYearFireworks.Core
                     ? FireworkShowChoreographer.ComputeTotalShowDuration(entry.Show)
                     : FireworkPalette.TotalDurationSeconds(entry.Launch.Style);
 
-                long startedAtUtcMs = entry.IsShow ? entry.Show.StartedAtUtcMs : entry.Launch.FiredAtUtcMs;
-
                 float ageSeconds;
                 if (entry.IsBaseline)
                 {
-                    double rawAge = (nowUtcMs - startedAtUtcMs) * 0.001;
-                    if (rawAge < -BaselineMaxNegativeSkewSeconds || rawAge >= totalDuration - 0.35)
+                    // Baselines can precede the first sample. Never guess their UTC age or replay
+                    // them after a restart. Missing-clock entries age out even on older runtimes.
+                    if (!clock.IsValid && nowRealtimeSec - entry.ReceivedRealtimeSec < totalDuration) continue;
+                    if (!entry.Stamp.TryAge(clock, out double age) || age >= totalDuration - 0.35)
                     {
                         _entries.RemoveAt(i--);
                         continue;
                     }
-                    ageSeconds = rawAge < 0.0 ? 0f : (float)rawAge;
+                    ageSeconds = (float)age;
                 }
                 else
                 {
@@ -393,7 +413,7 @@ namespace SailwindNewYearFireworks.Core
             if (_deferredActiveEventPayload != null || HasPublishedActiveEvent)
                 return;
 
-            if (ageSeconds < -FireworkPendingQueue.BaselineMaxNegativeSkewSeconds || ageSeconds >= totalDurationSeconds)
+            if (ageSeconds < 0 || ageSeconds >= totalDurationSeconds)
             {
                 _needsDeleteStalePublishedEvent = true;
             }

@@ -678,6 +678,15 @@ namespace SailwindCoop.ModBridge
             return copy;
         }
 
+        private delegate bool ReadRunClock(out Guid run, out long tickMs);
+        private static ReadRunClock _readRunClock;
+
+        public static bool TryGetNetworkRunTimeMs(out Guid run, out long tickMs)
+        {
+            run = Guid.Empty; tickMs = 0;
+            return EnsureBound() && _readRunClock != null && _readRunClock(out run, out tickMs);
+        }
+
         private static bool EnsureBound()
         {
             if (_bindAttempted) return _bound;
@@ -759,6 +768,8 @@ namespace SailwindCoop.ModBridge
                                    _registerKeybind != null &&
                                    _unregisterKeybind != null &&
                                    _notifyKeybindChanged != null;
+                    // Older bridges still register the mod and deliver all live packets.
+                    _readRunClock = TryBindOptional<ReadRunClock>(entryType, "TryGetNetworkRunTimeMs");
                     _bound = true;
                 }
                 catch
